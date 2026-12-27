@@ -159,11 +159,32 @@
       if (window.visualViewport) window.visualViewport.addEventListener("resize", apexPinCanvas);
       apexPinCanvas();
 
+      // Loading watchdog: Unity progress stalls at 90% while wasm
+      // instantiates + GLBs load; on reload a hung fetch used to
+      // trap the user there forever. Show status, then retry button.
+      var apexT0 = Date.now(), apexPct = 0;
+      window.__apexWatchdog = setInterval(function(){
+        var el = document.querySelector("#apex-loading");
+        if (!el || el.style.display === "none") { clearInterval(window.__apexWatchdog); return; }
+        var sec = (Date.now() - apexT0) / 1000;
+        var tip = document.querySelector("#apex-tip");
+        if (sec > 25 && apexPct >= 85 && tip && !tip.dataset.warned) {
+          tip.dataset.warned = "1";
+          tip.innerHTML = "Hampir beres, lagi menyiapkan motor + track HD...<br>Kalau kelamaan, tap tombol di bawah.";
+        }
+        if (sec > 50 && !document.querySelector("#apex-retry")) {
+          var b = document.createElement("button");
+          b.id = "apex-retry"; b.textContent = "MUAT ULANG";
+          b.style.cssText = "margin-top:16px;padding:12px 28px;font-size:16px;font-weight:800;font-style:italic;color:#fff;background:#e01420;border:0;border-radius:8px";
+          b.onclick = function(){ location.href = location.pathname + "?v=" + Date.now(); };
+          el.appendChild(b);
+        }
+      }, 1000);
       var script = document.createElement("script");
       script.src = loaderUrl;
       script.onload = () => {
         createUnityInstance(canvas, config, (progress) => {
-          var pct = Math.round(100 * progress);
+          var pct = Math.round(100 * progress); apexPct = pct;
           document.querySelector("#apex-bar").style.width = pct + "%";
           document.querySelector("#apex-pct").textContent = pct + "%";
               }).then((unityInstance) => {
@@ -174,7 +195,9 @@
                 };
 
               }).catch((message) => {
-                alert(message);
+                var tip = document.querySelector("#apex-tip");
+                if (tip) tip.textContent = "Gagal loading: " + message + " — tap MUAT ULANG.";
+                apexT0 = Date.now() - 60000; // watchdog shows retry now
               });
             };
 
