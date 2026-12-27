@@ -7,7 +7,7 @@
     <title>Apex Lean - made by king yarrr</title>
     <link rel="shortcut icon" href="TemplateData/favicon.ico">
     <link rel="stylesheet" href="TemplateData/style.css">
-  <style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#05070d;font-family:-apple-system,Helvetica,Arial,sans-serif}#unity-container{position:fixed!important;inset:0;width:100%!important;height:100%!important}#unity-canvas{width:100%!important;height:100%!important;display:block;touch-action:none}#unity-footer{display:none!important}
+  <style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;position:fixed;inset:0;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}background:#05070d;font-family:-apple-system,Helvetica,Arial,sans-serif}#unity-container{position:fixed!important;inset:0;width:100dvw!important;height:100dvh!important;max-width:100dvw;max-height:100dvh;overflow:hidden;touch-action:none}#unity-canvas{position:absolute!important;left:0;top:0;width:100dvw!important;height:100dvh!important;max-width:100dvw;max-height:100dvh;display:block;touch-action:none}#unity-footer{display:none!important}
 #apex-loading{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 125%,#4a0e16 0%,#0a0f1e 55%,#05070d 100%);color:#fff;text-align:center;padding:20px;box-sizing:border-box}
 #apex-loading h1{font-size:min(13vw,84px);font-style:italic;font-weight:900;letter-spacing:1px;margin:0;line-height:1;text-shadow:0 4px 24px rgba(217,20,32,.55)}
 #apex-loading h1 span{color:#e01420}
@@ -41,9 +41,22 @@
       </div>
     </div>
     <script>
-      // no pinch-zoom / double-tap zoom while racing (touch controls)
-      document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
+      // Zoom lock (pencegahan Safari, 2026-12-27): pinch, double-tap,
+      // gesture, dblclick semua diblokir. preventDefault tidak
+      // menghentikan event ke Unity, kontrol touch tetap jalan.
+      ['gesturestart','gesturechange','gestureend','dblclick','contextmenu'].forEach(function(t){
+        document.addEventListener(t, function(e){ e.preventDefault(); }, {passive:false});
+      });
+      var lastTouchEnd = 0;
+      document.addEventListener('touchstart', function(e){
+        if (e.touches.length > 1) e.preventDefault(); // pinch
+      }, {passive:false});
       document.addEventListener('touchmove', function(e){ e.preventDefault(); }, {passive:false});
+      document.addEventListener('touchend', function(e){
+        var now = Date.now();
+        if (now - lastTouchEnd <= 350) e.preventDefault(); // double-tap zoom
+        lastTouchEnd = now;
+      }, {passive:false});
       var canvas = document.querySelector("#unity-canvas");
 
       // Shows a temporary message banner/ribbon for a few seconds, or
@@ -110,10 +123,9 @@
       if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
         // Mobile device style: fill the whole browser client area with the game canvas:
 
-        var meta = document.createElement('meta');
-        meta.name = 'viewport';
-        meta.content = 'width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes';
-        document.getElementsByTagName('head')[0].appendChild(meta);
+        // Zoom-fix: JANGAN append meta viewport kedua (yang lama tanpa
+        // maximum-scale + shrink-to-fit=yes, iOS bisa pakai yang itu).
+        // Meta di <head> sudah maximum-scale=1.0 user-scalable=no.
         document.querySelector("#unity-container").className = "unity-mobile";
         canvas.className = "unity-mobile";
 
@@ -130,6 +142,22 @@
       }
 
       // (custom #apex-loading overlay replaces the default bar)
+
+      // Canvas pin (zoom-fix): Unity sync buffer ke DOM canvas
+      // (matchWebGLToCanvasSize), DOM canvas dikunci 100dvw/100dvh.
+      // Resize/orientation/Safari toolbar: tegaskan lagi + scroll 0.
+      config.matchWebGLToCanvasSize = true;
+      function apexPinCanvas() {
+        var c = document.querySelector("#unity-canvas");
+        var box = document.querySelector("#unity-container");
+        if (box) { box.style.width = "100dvw"; box.style.height = "100dvh"; }
+        if (c) { c.style.width = "100dvw"; c.style.height = "100dvh"; }
+        window.scrollTo(0, 0);
+      }
+      window.addEventListener("resize", apexPinCanvas);
+      window.addEventListener("orientationchange", function(){ setTimeout(apexPinCanvas, 50); setTimeout(apexPinCanvas, 350); });
+      if (window.visualViewport) window.visualViewport.addEventListener("resize", apexPinCanvas);
+      apexPinCanvas();
 
       var script = document.createElement("script");
       script.src = loaderUrl;
